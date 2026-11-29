@@ -1,6 +1,39 @@
-import { postRequest } from './Api';
+import { advanceSession, postRequest } from './Api';
 
 afterEach(() => jest.restoreAllMocks());
+
+test('advance sends the displayed round on both the original request and a retry', async () => {
+    const original = global.fetch;
+    const fetchMock = jest.fn().mockResolvedValue({ json: async () => ({ success: true, round: 7 }) });
+    global.fetch = fetchMock;
+    const setAdvancing = jest.fn();
+    try {
+        await advanceSession(123, 6, setAdvancing);
+        await advanceSession(123, 6, setAdvancing);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        for (const call of fetchMock.mock.calls) {
+            expect(JSON.parse(call[1].body)).toEqual({ sessionId: 123, expectedRound: 6 });
+        }
+        expect(setAdvancing.mock.calls).toEqual([[true], [false], [true], [false]]);
+    } finally {
+        global.fetch = original;
+    }
+});
+
+test('failed advancement tells the host and re-enables the button', async () => {
+    const original = global.fetch;
+    global.fetch = jest.fn().mockRejectedValue(new Error('connection lost'));
+    const alert = jest.spyOn(window, 'alert').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const setAdvancing = jest.fn();
+    try {
+        await advanceSession(123, 6, setAdvancing);
+        expect(alert).toHaveBeenCalled();
+        expect(setAdvancing.mock.calls).toEqual([[true], [false]]);
+    } finally {
+        global.fetch = original;
+    }
+});
 
 test('passes cancellation to fetch and rejects a late response after cancellation', async () => {
     let finish!: (data: object) => void;

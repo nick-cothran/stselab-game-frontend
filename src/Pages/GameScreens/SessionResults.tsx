@@ -414,7 +414,7 @@ const SessionResults = (props: {
                                     <Button
                                         disabled={!!hostClickedButton || props.sessionEnded}
                                         onClick={(() => {
-                                            advanceSession(sessionId, setHostClickedButton)
+                                            advanceSession(sessionId, RoundNames.FinalResults, setHostClickedButton)
                                         })}
                                     >
                                         Play Mission

@@ -10,7 +10,7 @@ import { advanceSession, postRequest } from '../../../Utils/Api';
 import { UserContext } from '../../../App';
 import VerificationModal from '../../../ReusableComponents/VerificationModal';
 import { solverNames } from '../../../Utils/Simulation';
-import { clearObjectFromStorage, getObjectFromStorage, saveObjectToStorage } from '../../../Utils/Utils';
+import { RoundNames, clearObjectFromStorage, getObjectFromStorage, saveObjectToStorage } from '../../../Utils/Utils';
 
 // FreeRoamSurvey
 const FreeRoamSurvey = (props: {
@@ -212,7 +212,7 @@ const FreeRoamSurvey = (props: {
                                         {
                                             // IF not everyone is finished skip a modal
                                             if (totalPlayers && surveysSubmitted && totalPlayers === surveysSubmitted) {
-                                                advanceSession(sessionId, setHostClickedButton);
+                                                advanceSession(sessionId, RoundNames.ExperimentalSurvey, setHostClickedButton);
                                             } else {
                                                 // NOT ALL PLAYERS FINISHED ask host if they really want to continue
                                                 setShowVerificationModal(true);
@@ -403,7 +403,7 @@ const FreeRoamSurvey = (props: {
                 <VerificationModal
                     title="Not All Players Have Finished"
                     message="Not all players have finished the Survey. Are you sure you want to advance to the next round?"
-                    confirm={() => advanceSession(sessionId, setHostClickedButton)}
+                    confirm={() => advanceSession(sessionId, RoundNames.ExperimentalSurvey, setHostClickedButton)}
                     cancel={() => setShowVerificationModal(false)}
                 />
             }

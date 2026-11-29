@@ -1,3 +1,4 @@
+import { RoundNames } from '../../../Utils/Utils';
 import { useContext, useState } from 'react';
 import FactoryBackground from '../../../ReusableComponents/FactoryBackground';
 import TypedMessage from '../../../ReusableComponents/TypedMessage';
@@ -171,7 +172,7 @@ const ArmExperimentGame = (props: {
                 <VerificationModal
                     title="Are you sure you end the Experimental Round?"
                     message="This will end the experiment for all players and begin the Mission."
-                    confirm={() => advanceSession(sessionId, setHostClickedAdvanceSession)}
+                    confirm={() => advanceSession(sessionId, RoundNames.ArmExperiment, setHostClickedAdvanceSession)}
                     cancel={() => setShowVerificationModal(false)}
                 />
             }

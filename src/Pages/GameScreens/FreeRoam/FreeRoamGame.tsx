@@ -1,3 +1,4 @@
+import { RoundNames } from '../../../Utils/Utils';
 import { SetStateAction, useContext, useState } from 'react';
 import './FreeRoamGame.scss';
 import { Solver, moduleDescriptions, runPlayDrive, runPlayFairway, runPlayLong, runPlayPutt, runPlayShort, runSimEntireHole, solverNames } from '../../../Utils/Simulation';
@@ -311,7 +312,7 @@ const FreeRoamGame = (props: {
                 <VerificationModal
                     title="Are you sure you end the Exploration Round?"
                     message="This will end the exploration for all players and begin a survey on their findings."
-                    confirm={() => advanceSession(sessionId, setHostClickedButton)}
+                    confirm={() => advanceSession(sessionId, RoundNames.Experimental, setHostClickedButton)}
                     cancel={() => setShowVerificationModal(false)}
                 />
             }

@@ -44,19 +44,21 @@ export const postRequest = async (
 // allowing the advance button to be disabled and avoid multiple clicks.
 export const advanceSession = async (
   sessionId: number | null,
+  expectedRound: number,
   setAdvancingTournament: (val: Boolean) => void,
 ) => {
   try {
     setAdvancingTournament(true);
     const response = await postRequest(
       "session/advance",
-      JSON.stringify({ sessionId }),
+      JSON.stringify({ sessionId, expectedRound }),
     );
     if (!response.success) {
-      alert("Error beginning tournament, please try again.");
+      alert("Could not advance the round. Please wait for the screen to update or try again.");
       console.error(response);
     }
   } catch (error) {
+    alert("Could not confirm the round advanced. Please wait for the screen to update or try again.");
     console.error(error);
   } finally {
     setAdvancingTournament(false);

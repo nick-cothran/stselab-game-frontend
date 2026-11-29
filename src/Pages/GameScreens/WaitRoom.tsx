@@ -10,7 +10,7 @@ import GolfBall from '../../ReusableComponents/GolfBall';
 import { PlayerBrief, UserContextType } from '../../Utils/Types';
 import { CopyOutlined } from '@ant-design/icons';
 import DiceSelectGame from '../DiceSelectGame/DiceSelectGame';
-import { clearObjectFromStorage, getObjectFromStorage, saveObjectToStorage } from '../../Utils/Utils';
+import { RoundNames, clearObjectFromStorage, getObjectFromStorage, saveObjectToStorage } from '../../Utils/Utils';
 
 // Shows all players in a given session. If the user is the host they can remove players or begin the session.
 // other wise players have to wait or leave the session. Also show Hosts the session join code (and maybe link) so they
@@ -21,6 +21,7 @@ const WaitRoom = (props: {
 
     // check host status and session id / join code from context
     const { isHost, sessionId, playerId, setPlayerId, setSessionId, setPlayerColor } = useContext(UserContext) as UserContextType;
+    const joinLink = `${window.location.origin}/register/join/${sessionId}`;
 
     // make user play dice onboarding game before they can join the session
     const [finishedDiceGame, setFinishedDiceGame] = useState(false);
@@ -181,9 +182,7 @@ const WaitRoom = (props: {
                                         <h3>
                                             <span>Join Link: </span>
                                             <span style={{ color: 'blue' }}>
-                                                {process.env.NODE_ENV === 'production' ?
-                                                    "https://stselab-games.azurewebsites.net/register/join/" + sessionId :
-                                                    "localhost:3000/register/join/" + sessionId}
+                                                {joinLink}
                                             </span>
                                         </h3>
                                         <Tooltip title="Copy Join Link" placement="top">
@@ -191,9 +190,7 @@ const WaitRoom = (props: {
                                                 className='CopyJoinLinkButton'
                                                 icon={<CopyOutlined />}
                                                 onClick={() => {
-                                                    navigator.clipboard.writeText(process.env.NODE_ENV === 'production' ?
-                                                        "https://stselab-games.azurewebsites.net/register/join/" + sessionId :
-                                                        "localhost:3000/register/join/" + sessionId);
+                                                    navigator.clipboard.writeText(joinLink);
                                                     messageApi.open({
                                                         type: 'success',
                                                         content: 'Join Link Copied',
@@ -241,9 +238,7 @@ const WaitRoom = (props: {
                                         <h3>
                                             <span>Join Link: </span>
                                             <span style={{ color: 'blue' }}>
-                                                {process.env.NODE_ENV === 'production' ?
-                                                    "https://stselab-games.azurewebsites.net/register/join/" + sessionId :
-                                                    "localhost:3000/register/join/" + sessionId}
+                                                {joinLink}
                                             </span>
                                         </h3>
                                         <Tooltip title="Copy Join Link" placement="top">
@@ -251,9 +246,7 @@ const WaitRoom = (props: {
                                                 className='CopyJoinLinkButton'
                                                 icon={<CopyOutlined />}
                                                 onClick={() => {
-                                                    navigator.clipboard.writeText(process.env.NODE_ENV === 'production' ?
-                                                        "https://stselab-games.azurewebsites.net/register/join/" + sessionId :
-                                                        "localhost:3000/register/join/" + sessionId);
+                                                    navigator.clipboard.writeText(joinLink);
                                                     messageApi.open({
                                                         type: 'success',
                                                         content: 'Join Link Copied',
@@ -340,7 +333,7 @@ const WaitRoom = (props: {
                             showBeginModal &&
                             <VerificationModal
                                 cancel={() => setShowBeginModal(false)}
-                                confirm={() => advanceSession(sessionId, setBeginningTournament)}
+                                confirm={() => advanceSession(sessionId, RoundNames.WaitRoom, setBeginningTournament)}
                                 title={"Ready to Begin the Game?"}
                                 message={"Are you sure you want to begin the game? Players will still be able to join using the join code at in the header at the top of your screen. However, they will jump to where you are in the game after completing the onboarding dice game."}
                             />

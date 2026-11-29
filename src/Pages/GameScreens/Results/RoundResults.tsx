@@ -68,7 +68,7 @@ const RoundResults = (props: { round: number, players: Array<RoundResult> }) => 
                         onClick={() => {
                             // IF not everyone is finished pull up a modal
                             if (props?.players?.filter((player: RoundResult) => !!player.shots).length === props?.players?.length) {
-                                advanceSession(sessionId, setHostClickedButton);
+                                advanceSession(sessionId, props.round, setHostClickedButton);
                             } else {
                                 // NOT ALL PLAYERS FINISHED ask host if they really want to continue
                                 setShowVerificationModal(true);
@@ -89,7 +89,7 @@ const RoundResults = (props: { round: number, players: Array<RoundResult> }) => 
                 <VerificationModal
                     title="Not All Players Have Finished"
                     message="Not all players have finished this round. Are you sure you want to advance to the next round?"
-                    confirm={() => advanceSession(sessionId, setHostClickedButton)}
+                    confirm={() => advanceSession(sessionId, props.round, setHostClickedButton)}
                     cancel={() => setShowVerificationModal(false)}
                 />
             }
