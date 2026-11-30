@@ -34,13 +34,13 @@ beforeEach(() => {
 });
 
 test('a successful golf save sends the round and records completion', async () => {
-    (postRequest as jest.Mock).mockResolvedValue({ success: true });
+    (postRequest as jest.Mock).mockImplementation((endpoint: string) => Promise.resolve(endpoint.startsWith('/session/') ? { success: true, results: [{ id: 'player' }] } : { success: true }));
     const setFinished = jest.fn();
     render(<UserContext.Provider value={user}><PlayScreen round={1} finishedRounds={Array(20).fill(false)} setFinishedRound={setFinished} /></UserContext.Provider>);
-    fireEvent.click(screen.getByRole('button', { name: 'Submit round' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit round' }));
     await waitFor(() => expect(setFinished).toHaveBeenCalledTimes(1));
     expect(postRequest).toHaveBeenCalledWith('player/roundResult', expect.any(String));
-    const payload = JSON.parse((postRequest as jest.Mock).mock.calls[0][1]);
+    const payload = JSON.parse((postRequest as jest.Mock).mock.calls.find((call: any[]) => call[0] === 'player/roundResult')[1]);
     expect(payload).toMatchObject({ playerId: 'player', round: 1, shots: 4, reasoning: 'A considered answer' });
     expect(setFinished.mock.calls[0][0][1]).toBe(true);
 });
@@ -51,9 +51,9 @@ test('a rejected golf save does not mark the round complete and permits another 
     const log = jest.spyOn(console, 'error').mockImplementation(() => {});
     render(<UserContext.Provider value={user}><PlayScreen round={1} finishedRounds={Array(20).fill(false)} setFinishedRound={setFinished} /></UserContext.Provider>);
     fireEvent.click(screen.getByRole('button', { name: 'Submit round' }));
-    await waitFor(() => expect(window.alert).toHaveBeenCalled());
+    expect(await screen.findByRole('button', { name: 'Retry submission' })).toBeEnabled();
     expect(setFinished).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Submit round' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Submit round' })).not.toBeInTheDocument();
     log.mockRestore();
 });
 
@@ -81,11 +81,28 @@ test('a lost save response can be retried without changing the submitted score',
     render(<UserContext.Provider value={user}><PlayScreen round={1} finishedRounds={Array(20).fill(false)} setFinishedRound={setFinished} /></UserContext.Provider>);
     fireEvent.click(screen.getByRole('button', { name: 'Submit round' }));
     await waitFor(() => expect(postRequest).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Submit round' })).toBeEnabled());
+    await screen.findByRole('button', { name: 'Retry submission' });
     const firstPayload = JSON.parse((postRequest as jest.Mock).mock.calls[0][1]);
-    fireEvent.click(screen.getByRole('button', { name: 'Submit round' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry submission' }));
     await waitFor(() => expect(setFinished).toHaveBeenCalledTimes(1));
     const retryPayload = JSON.parse((postRequest as jest.Mock).mock.calls[1][1]);
     expect(retryPayload).toEqual(firstPayload);
+    log.mockRestore();
+});
+
+test('a lost golf response is retried with the same saved payload after remount', async () => {
+    (postRequest as jest.Mock).mockRejectedValueOnce(new Error('response lost'));
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const finished = jest.fn();
+    const view = render(<UserContext.Provider value={user}><PlayScreen round={1} finishedRounds={Array(20).fill(false)} setFinishedRound={finished} /></UserContext.Provider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Submit round' }));
+    await screen.findByRole('button', { name: 'Retry submission' });
+    const payload = (postRequest as jest.Mock).mock.calls[0][1];
+    view.unmount();
+    (postRequest as jest.Mock).mockResolvedValueOnce({ success: true });
+    render(<UserContext.Provider value={user}><PlayScreen round={1} finishedRounds={Array(20).fill(false)} setFinishedRound={finished} /></UserContext.Provider>);
+    await waitFor(() => expect(finished).toHaveBeenCalledTimes(1));
+    expect((postRequest as jest.Mock).mock.calls[1][1]).toEqual(payload);
+    expect(runSimEntireHole).toHaveBeenCalledTimes(1);
     log.mockRestore();
 });

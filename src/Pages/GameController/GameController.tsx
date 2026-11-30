@@ -35,11 +35,11 @@ const GameController = () => {
     // TODO potentially move the calls for these results INTO the result components 
     // just as I moved playerlist out of sessionStatus and into waiting room call meaning only session round would have
     // to be polled here)
-    const [currentResults, setCurrentResults] = useState<RoundResult[]>([]);
+    const [currentResults, setCurrentResults] = useState<{sessionId: number, round: number, players: RoundResult[]} | null>(null);
     const [finalResults, setFinalResults] = useState<FinalResult[]>([]);
 
     // Results for Arm Rounds and Arm Final Results pulled and stored here
-    const [currentArmResults, setCurrentArmResults] = useState<ArmRoundResult[]>([]);
+    const [currentArmResults, setCurrentArmResults] = useState<{sessionId: number, round: number, players: ArmRoundResult[]} | null>(null);
     const [finalArmResults, setFinalArmResults] = useState<ArmFinalResult[]>([]);
 
     // When player finishes the current round allow them to see scores for the round
@@ -123,7 +123,8 @@ const GameController = () => {
                     } else {
                         // if we changed rounds reset currentResults
                         if (currRound !== response?.session?.round) {
-                            setCurrentResults([]);
+                            setCurrentResults(null);
+                            setCurrentArmResults(null);
                             setCurrRound(response?.session?.round);
                             return; // Wait for the next cycle instead of fetching the previous round.
                         }
@@ -136,9 +137,9 @@ const GameController = () => {
                         const resultsResponse = await postRequest('/session/roundresults', JSON.stringify({
                             sessionId, round: currRound
                         }), signal);
-                        if (resultsResponse.success) {
+                        if (resultsResponse.success && Array.isArray(resultsResponse.results) && resultsResponse.results.length > 0) {
                             // TODO could Only update state if the length of results changed (new player info came)
-                            setCurrentResults(resultsResponse.results);
+                            setCurrentResults({sessionId, round: currRound, players: resultsResponse.results});
                         }
                         else {
                             console.error(`Error fetching results for round${currRound} received: `, resultsResponse);
@@ -160,8 +161,8 @@ const GameController = () => {
                         const resultsResponse = await postRequest('/session/armroundresults', JSON.stringify({
                             sessionId, round: currRound
                         }), signal);
-                        if (resultsResponse.success) {
-                            setCurrentArmResults(resultsResponse.results);
+                        if (resultsResponse.success && Array.isArray(resultsResponse.results) && resultsResponse.results.length > 0) {
+                            setCurrentArmResults({sessionId, round: currRound, players: resultsResponse.results});
                         }
                         else {
                             console.error(`Error fetching results for round${currRound} received: `, resultsResponse);
@@ -172,7 +173,7 @@ const GameController = () => {
                 if (!signal.aborted) console.error("Error fetching session status: ", error);
             }
         }, controllerPolling);
-    }, [sessionId, playerId, setCurrentResults, setFinalResults, currentResults.length, finalResults.length, finishedRound, currRound, finalArmResults.length, setSessionId, setPlayerId, setPlayerColor, setIsHost]);
+    }, [sessionId, playerId, setCurrentResults, setFinalResults, finalResults.length, finishedRound, currRound, finalArmResults.length, setSessionId, setPlayerId, setPlayerColor, setIsHost]);
 
     // Rounds allow the host to move the game forward and change the screen displayed for all players.
     // Rounds will work like this: 
@@ -234,9 +235,14 @@ const GameController = () => {
                 </div>
             )
         } else {
+            if (!currentResults || currentResults.sessionId !== sessionId || currentResults.round !== currRound) {
+                return <div className='GameController'><div className='Instructions'>
+                    <h2>Loading round results…</h2><p>Waiting for the latest player results. Retrying automatically.</p><Spin />
+                </div></div>;
+            }
             return (
                 <div className='GameController'>
-                    <RoundResults round={currRound} players={currentResults} />
+                    <RoundResults round={currRound} players={currentResults.players} />
                 </div>
             )
         }
@@ -273,11 +279,16 @@ const GameController = () => {
                 </div>
             )
         } else {
+            if (!currentArmResults || currentArmResults.sessionId !== sessionId || currentArmResults.round !== currRound) {
+                return <div className='GameController'><div className='Instructions'>
+                    <h2>Loading round results…</h2><p>Waiting for the latest player results. Retrying automatically.</p><Spin />
+                </div></div>;
+            }
             return (
                 <div className='GameController'>
                     <ArmRoundResults
                         round={currRound}
-                        results={currentArmResults}
+                        results={currentArmResults.players}
                     />
                 </div>
             )

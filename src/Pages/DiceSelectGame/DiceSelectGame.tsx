@@ -195,6 +195,7 @@ const DiceSelectGame = (props: {
             }
         } catch (error) {
             console.error(error);
+            alert('Could not confirm the dice result was saved. It may have completed; please contact the host before retrying.');
             setClickedRoll(false);
         }
     }

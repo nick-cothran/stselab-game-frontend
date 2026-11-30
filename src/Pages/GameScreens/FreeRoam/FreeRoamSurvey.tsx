@@ -166,7 +166,7 @@ const FreeRoamSurvey = (props: {
                 setSubmitting(false);
             }
         } catch (error) {
-            alert("Unable to submit form received the following error: " + (error as Error).message);
+            alert("Could not confirm your survey was saved. It may have completed; please contact the host before retrying.");
             setSubmitting(false);
         }
     }

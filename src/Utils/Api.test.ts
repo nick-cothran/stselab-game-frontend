@@ -1,6 +1,70 @@
-import { advanceSession, postRequest } from './Api';
+import { advanceSession, getRequest, postRequest, REQUEST_TIMEOUT_MS } from './Api';
 
 afterEach(() => jest.restoreAllMocks());
+
+test('ordinary requests time out and abort even when fetch never resolves', async () => {
+    jest.useFakeTimers();
+    const original = global.fetch;
+    const fetchMock = jest.fn().mockImplementation(() => new Promise(() => {}));
+    global.fetch = fetchMock;
+    try {
+        const request = postRequest('player/roundResult', '{}');
+        const outcome = request.catch(error => error);
+        jest.advanceTimersByTime(REQUEST_TIMEOUT_MS);
+        expect(await outcome).toMatchObject({ name: 'RequestTimeoutError' });
+        expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+    } finally {
+        global.fetch = original;
+        jest.useRealTimers();
+    }
+});
+
+test('ordinary GET requests also time out', async () => {
+    jest.useFakeTimers();
+    const original = global.fetch;
+    global.fetch = jest.fn().mockImplementation(() => new Promise(() => {}));
+    try {
+        const outcome = getRequest('player/allResults').catch(error => error);
+        jest.advanceTimersByTime(REQUEST_TIMEOUT_MS);
+        expect(await outcome).toMatchObject({ name: 'RequestTimeoutError' });
+    } finally {
+        global.fetch = original;
+        jest.useRealTimers();
+    }
+});
+
+test('timeout also covers a response body that never finishes', async () => {
+    jest.useFakeTimers();
+    const original = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ json: () => new Promise(() => {}) });
+    try {
+        const request = postRequest('session/advance', '{}');
+        const outcome = request.catch(error => error);
+        await Promise.resolve();
+        jest.advanceTimersByTime(REQUEST_TIMEOUT_MS);
+        expect(await outcome).toMatchObject({ name: 'RequestTimeoutError' });
+    } finally {
+        global.fetch = original;
+        jest.useRealTimers();
+    }
+});
+
+test('a slow response that finishes within the budget succeeds', async () => {
+    jest.useFakeTimers();
+    const original = global.fetch;
+    let finish!: (value: object) => void;
+    global.fetch = jest.fn().mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    try {
+        const request = postRequest('player/roundResult', '{}');
+        jest.advanceTimersByTime(REQUEST_TIMEOUT_MS - 1);
+        finish({ json: async () => ({ success: true }) });
+        await expect(request).resolves.toEqual({ success: true });
+        expect(jest.getTimerCount()).toBe(0);
+    } finally {
+        global.fetch = original;
+        jest.useRealTimers();
+    }
+});
 
 test('advance sends the displayed round on both the original request and a retry', async () => {
     const original = global.fetch;
