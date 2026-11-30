@@ -63,7 +63,7 @@ test('an arm save error keeps the round incomplete and enables another attempt',
     log.mockRestore();
 });
 
-knownFailure('a successful arm round does not mutate the existing completion array', async () => {
+test('a successful arm round does not mutate the existing completion array', async () => {
     (postRequest as jest.Mock).mockResolvedValue({ success: true });
     const original = Array(20).fill(false);
     const setFinished = jest.fn();

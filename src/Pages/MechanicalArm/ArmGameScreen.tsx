@@ -2,7 +2,7 @@ import './ArmGameScreen.scss';
 import { Button, Slider, Tooltip } from "antd";
 import FactoryBackground from '../../ReusableComponents/FactoryBackground';
 import { ArmSolver, armArchitectures, armSolverImages, runArmArchitectureSimulation } from '../../Utils/ArmSimulation';
-import { useContext, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { RoundNames, getDisplayRound } from '../../Utils/Utils';
 import { UserContextType } from '../../Utils/Types';
 import { UserContext } from '../../App';
@@ -21,7 +21,7 @@ const ArmGameScreen = (props: {
     const { playerId } = useContext(UserContext) as UserContextType;
 
     const updateFinishedRounds = () => {
-        const copy = props.finishedRounds;
+        const copy = [...props.finishedRounds];
         copy[props.round] = true;
         props.setFinishedRound(copy);
     }
@@ -32,6 +32,7 @@ const ArmGameScreen = (props: {
     const [selectedComponent, setSelectedComponent] = useState<string>("");
     const [selectedArchitecture, setSelectedArchitecture] = useState<string>("");
     const [loading, setLoading] = useState(false);
+    const pendingSubmission = useRef<{ key: string, payload: string } | null>(null);
     const [customPerformance, setCustomPerformance] = useState<number>(0.5);
 
     const updateCustomPerformance = (value: number) => {
@@ -117,9 +118,12 @@ const ArmGameScreen = (props: {
         // get score for the round
         // save scored results to the backend 
         try {        
+            const key = `${playerId}:${props.round}`;
+            let payload = pendingSubmission.current?.key === key ? pendingSubmission.current.payload : null;
+            if (!payload) {
             const result = runArmArchitectureSimulation(playerId!, selectedArchitecture, props.round, selectedSolvers[0], selectedSolvers[1], selectedSolvers[2], selectedSolvers[3], customPerformance);
             // save score to database and record that player has completed the round
-            const response = await postRequest('player/armRoundResult', JSON.stringify({
+            payload = JSON.stringify({
                 playerId,
                 weight: result.weight, // TODO figure out if I am storing grams and dividing by 1000 when results come back or what
                 cost: result.cost,
@@ -130,16 +134,20 @@ const ArmGameScreen = (props: {
                 solverFour: selectedSolvers[3],
                 round: props.round,
                 score: result.score !== null ? Math.floor( result.score * 100) : null
-            }));
+            });
+            pendingSubmission.current = { key, payload };
+            }
+            const response = await postRequest('player/armRoundResult', payload);
             if (response.success) {
                 updateFinishedRounds();
             } else {
-                alert("Error playing round, please try again");
+                alert(response.conflict ? 'A different result was already saved for this round. Please contact the host.' : 'Error playing round, please try again');
                 console.error(response);
                 setLoading(false);
             }
         } catch (error) {
             console.error("Error playing round: ", error)
+            alert('Could not confirm your result was saved. Please try again.');
             setLoading(false);
         }
     }

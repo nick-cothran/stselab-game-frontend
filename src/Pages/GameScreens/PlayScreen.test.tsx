@@ -58,7 +58,7 @@ test('a rejected golf save does not mark the round complete and permits another 
 });
 
 const knownFailure = process.env.REACT_APP_RUN_KNOWN_FAILURES === 'true' ? test : test.skip;
-knownFailure('a successful round does not mutate the existing completion array', async () => {
+test('a successful round does not mutate the existing completion array', async () => {
     (postRequest as jest.Mock).mockResolvedValue({ success: true });
     const original = Array(20).fill(false);
     const setFinished = jest.fn();
@@ -69,7 +69,7 @@ knownFailure('a successful round does not mutate the existing completion array',
     expect(setFinished.mock.calls[0][0]).not.toBe(original);
 });
 
-knownFailure('a lost save response can be retried without changing the submitted score', async () => {
+test('a lost save response can be retried without changing the submitted score', async () => {
     (runSimEntireHole as jest.Mock)
         .mockResolvedValueOnce({ shots: 4, cost: 2 })
         .mockResolvedValueOnce({ shots: 9, cost: 7 });

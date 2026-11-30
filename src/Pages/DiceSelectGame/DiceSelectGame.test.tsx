@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { UserContext } from '../../App';
 import { postRequest } from '../../Utils/Api';
 import DiceSelectGame from './DiceSelectGame';
@@ -18,7 +18,6 @@ jest.mock('antd/es/input/TextArea', () => (props: any) => {
     return <textarea {...rest} />;
 });
 
-const knownFailure = process.env.REACT_APP_RUN_KNOWN_FAILURES === 'true' ? test : test.skip;
 const user = {
     isHost: false, sessionId: 123456, playerId: 'player', playerColor: 'blue',
     setIsHost: jest.fn(), setSessionId: jest.fn(), setPlayerId: jest.fn(), setPlayerColor: jest.fn(),
@@ -45,13 +44,14 @@ test('onboarding continues after its save succeeds', async () => {
     await waitFor(() => expect(finished).toHaveBeenCalledTimes(1));
 });
 
-knownFailure('offboarding waits for final answers to save before continuing', async () => {
+test('offboarding waits for final answers to save before continuing', async () => {
     let finishFinalSave!: (value: object) => void;
     (postRequest as jest.Mock)
-        .mockResolvedValueOnce({ success: true })
+        .mockResolvedValueOnce({ success: true, diceResultId: 1 })
         .mockImplementationOnce(() => new Promise(resolve => { finishFinalSave = resolve; }));
     const finished = jest.fn();
     await reachFirstSave(false, finished);
+    await screen.findByText(/Compared to the first dice roll/);
     const answers = await screen.findAllByRole('textbox');
     answers.forEach((answer, index) => fireEvent.change(answer, { target: { value: `Final response ${index}` } }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
@@ -60,16 +60,40 @@ knownFailure('offboarding waits for final answers to save before continuing', as
     await waitFor(() => expect(finished).toHaveBeenCalledTimes(1));
 });
 
-knownFailure('failed final save keeps answers available for retry', async () => {
+test('failed final save keeps answers available for retry', async () => {
     (postRequest as jest.Mock)
-        .mockResolvedValueOnce({ success: true })
+        .mockResolvedValueOnce({ success: true, diceResultId: 1 })
         .mockResolvedValueOnce({ error: 'Save failed' });
     const finished = jest.fn();
     await reachFirstSave(false, finished);
+    await screen.findByText(/Compared to the first dice roll/);
     const answers = await screen.findAllByRole('textbox');
     answers.forEach((answer, index) => fireEvent.change(answer, { target: { value: `Final response ${index}` } }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await waitFor(() => expect(postRequest).toHaveBeenCalledTimes(2));
     expect(finished).not.toHaveBeenCalled();
     expect(screen.getByDisplayValue('Final response 0')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeEnabled();
+    (postRequest as jest.Mock).mockResolvedValueOnce({ success: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(finished).toHaveBeenCalledTimes(1));
+    expect((postRequest as jest.Mock).mock.calls[1][1]).toEqual((postRequest as jest.Mock).mock.calls[2][1]);
+});
+
+test('a timeout offers continue without waiting indefinitely', async () => {
+    (postRequest as jest.Mock).mockResolvedValueOnce({ success: true, diceResultId: 1 })
+        .mockImplementationOnce(() => new Promise(() => {}));
+    const finished = jest.fn();
+    await reachFirstSave(false, finished);
+    await screen.findByText(/Compared to the first dice roll/);
+    jest.useFakeTimers();
+    try {
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        await act(async () => { jest.advanceTimersByTime(15000); await Promise.resolve(); });
+        expect(finished).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Continue anyway' }));
+        expect(finished).toHaveBeenCalledTimes(1);
+    } finally {
+        jest.useRealTimers();
+    }
 });

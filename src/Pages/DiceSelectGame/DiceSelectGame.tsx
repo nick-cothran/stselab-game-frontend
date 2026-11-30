@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import './DiceSelectGame.scss';
 import { Button } from 'antd';
 import d6 from '../../Assets/Die/d6.png';
@@ -42,6 +42,10 @@ const DiceSelectGame = (props: {
     const [showModal, setShowModal] = useState(false);
     const [reasoning, setReasoning] = useState('');
     const [showSecondModal, setShowSecondModal] = useState(false);
+    const [diceResultId, setDiceResultId] = useState<number | null>(null);
+    const [savingFinal, setSavingFinal] = useState(false);
+    const [finalSaveFailed, setFinalSaveFailed] = useState(false);
+    const finalPayload = useRef<string | null>(null);
     const [finalReasoning, setFinalReasoning] = useState('');
     // const [reasoning1, setReasoning1] = useState('');
     const [reasoning2, setReasoning2] = useState('');
@@ -173,7 +177,7 @@ const DiceSelectGame = (props: {
             }));
             if (result.success) {
                 // save results to local storgae in case user refreshes page and move on
-                saveObjectToStorage("diceGameFinished", { sessionId, playerId, onboarding: props.isOnboarding });
+                if (props.isOnboarding) saveObjectToStorage("diceGameFinished", { sessionId, playerId, onboarding: true });
                 // props.finished();
                 setShowModal(false); // Hide the first modal
                 // setShowSecondModal(true);
@@ -182,6 +186,7 @@ const DiceSelectGame = (props: {
                     props.finished();
                 } else {
                     // If offboarding, show the second modal
+                    setDiceResultId(result.diceResultId);
                     setShowSecondModal(true);
                 }
             } else {
@@ -193,6 +198,33 @@ const DiceSelectGame = (props: {
             setClickedRoll(false);
         }
     }
+
+    const saveFinalAnswers = async () => {
+        setSavingFinal(true);
+        setFinalSaveFailed(false);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            if (diceResultId == null) throw new Error('Missing dice result');
+            if (!finalPayload.current) finalPayload.current = JSON.stringify({
+                playerId, diceResultId, finalReasoning, reasoning2, reasoning3, reasoning4, reasoning5,
+            });
+            const timeout = new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error('Save timed out')), 15000);
+            });
+            const response = await Promise.race([
+                postRequest('player/diceResult', finalPayload.current),
+                timeout,
+            ]);
+            if (!response.success) throw new Error('Save failed');
+            saveObjectToStorage("diceGameFinished", { sessionId, playerId, onboarding: false });
+            props.finished();
+        } catch (error) {
+            setFinalSaveFailed(true);
+        } finally {
+            if (timer) clearTimeout(timer);
+            setSavingFinal(false);
+        }
+    };
 
     return (
         // just give it a solid colored background?
@@ -346,6 +378,7 @@ const DiceSelectGame = (props: {
                             // style={{width: '80%', margin: 'auto'}}
                             maxLength={3000}
                             value={finalReasoning}
+                            disabled={savingFinal || finalSaveFailed}
                             onChange={(event) => {
                                 setFinalReasoning(event.target.value && event.target.value.length > 64 ? event.target.value.substring(0, 3000) : event.target.value);
                             }}
@@ -367,6 +400,7 @@ const DiceSelectGame = (props: {
                             // style={{width: '80%', margin: 'auto'}}
                             maxLength={3000}
                             value={reasoning2}
+                            disabled={savingFinal || finalSaveFailed}
                             onChange={(event) => {
                                 setReasoning2(event.target.value && event.target.value.length > 64 ? event.target.value.substring(0, 3000) : event.target.value);
                             }}
@@ -388,6 +422,7 @@ const DiceSelectGame = (props: {
                             // style={{width: '80%', margin: 'auto'}}
                             maxLength={3000}
                             value={reasoning3}
+                            disabled={savingFinal || finalSaveFailed}
                             onChange={(event) => {
                                 setReasoning3(event.target.value && event.target.value.length > 64 ? event.target.value.substring(0, 3000) : event.target.value);
                             }}
@@ -409,6 +444,7 @@ const DiceSelectGame = (props: {
                             // style={{width: '80%', margin: 'auto'}}
                             maxLength={3000}
                             value={reasoning4}
+                            disabled={savingFinal || finalSaveFailed}
                             onChange={(event) => {
                                 setReasoning4(event.target.value && event.target.value.length > 64 ? event.target.value.substring(0, 3000) : event.target.value);
                             }}
@@ -430,21 +466,27 @@ const DiceSelectGame = (props: {
                             // style={{width: '80%', margin: 'auto'}}
                             maxLength={3000}
                             value={reasoning5}
+                            disabled={savingFinal || finalSaveFailed}
                             onChange={(event) => {
                                 setReasoning5(event.target.value && event.target.value.length > 64 ? event.target.value.substring(0, 3000) : event.target.value);
                             }}
                         />
                         <br></br>
                         <Button
-                            disabled={!inDevMode() && reasoning5.trim().length < 10}
+                            disabled={savingFinal || (!inDevMode() && reasoning5.trim().length < 10)}
                             onClick={() => {
-                                saveAndContinue();
-                                setShowSecondModal(false);
-                                props.finished();
+                                saveFinalAnswers();
                             }}
                         >
-                            Continue
+                            {savingFinal ? 'Saving…' : finalSaveFailed ? 'Retry' : 'Continue'}
                         </Button>
+                        {finalSaveFailed && <>
+                            <p>Couldn’t confirm your answers were saved.</p>
+                            <Button onClick={() => {
+                                saveObjectToStorage("diceGameFinished", { sessionId, playerId, onboarding: false });
+                                props.finished();
+                            }}>Continue anyway</Button>
+                        </>}
                     {/* <Button onClick={() => {
                         setShowSecondModal(false);
                         props.finished();

@@ -25,6 +25,9 @@ import DiceSelectGame from "../DiceSelectGame/DiceSelectGame";
 const ArmFinalResults = () => {
 
     const [results, setResults] = useState<ArmFinalResult[]>([]);
+    const [resultsState, setResultsState] = useState<'loading' | 'ready' | 'error'>('loading');
+    const [retryCount, setRetryCount] = useState(0);
+    const endedSession = useRef<number | null>(null);
 
     const [showVerificationModal, setShowVerificationModal] = useState(false);
     const [leaveTo, setLeaveTo] = useState('/');
@@ -45,27 +48,39 @@ const ArmFinalResults = () => {
     // this will allow players to stop querying the server and store the time that the session ended.
     // For now I am giving it a few seconds so that the host themselves 
     useEffect(() => {
+        const controller = new AbortController();
+        let active = true;
+        let timeout: ReturnType<typeof setTimeout>;
         const getResults = async () => {
+            setResultsState('loading');
             try {
-                // Pull final results here for Mechanical Arm game
-                const resultsResponse = await postRequest('/session/armfinalresults', JSON.stringify({
-                    sessionId
-                }));
-                if (resultsResponse.success) {
+                const resultsResponse = await Promise.race([
+                    postRequest('/session/armfinalresults', JSON.stringify({ sessionId }), controller.signal),
+                    new Promise<never>((_, reject) => {
+                        timeout = setTimeout(() => { controller.abort(); reject(new Error('Results request timed out')); }, 15000);
+                    }),
+                ]);
+                if (!active) return;
+                if (isHost && endedSession.current !== sessionId) {
+                    endedSession.current = sessionId;
+                    postRequest('session/end', JSON.stringify({ sessionId })).catch(console.error);
+                }
+                if (resultsResponse.success && Array.isArray(resultsResponse.results)) {
                     setResults(resultsResponse.results);
+                    setResultsState('ready');
                 }
                 else {
-                    console.error(`Error fetching results for final Mechical Arm Round received: `, resultsResponse);
-                }
-                if (isHost) {
-                    postRequest("session/end", JSON.stringify({ sessionId }));
+                    setResultsState('error');
                 }
             } catch (error) {
-                console.error("Error ending session: ", error);
+                if (active) setResultsState('error');
+            } finally {
+                clearTimeout(timeout);
             }
         }
         getResults();
-    }, [isHost, sessionId])
+        return () => { active = false; controller.abort(); clearTimeout(timeout); };
+    }, [isHost, sessionId, retryCount])
 
     const sumWeights = (scores: ArmScore[]) => {
         let total = 0;
@@ -333,11 +348,16 @@ const ArmFinalResults = () => {
 
     return (
         <>
+            {resultsState === 'error' && <div className="Instructions" role="alert">
+                <p>Couldn’t load the mechanical arm results. Please try again.</p>
+                <Button onClick={() => setRetryCount(count => count + 1)}>Retry</Button>
+            </div>}
             {
                 !finishedDiceGame ?
                     <DiceSelectGame isOnboarding={false} finished={() => setFinishedDiceGame(true)} />
                     :
-                    <div className="ArmFinalResults" ref={contentToPrint}>
+                    resultsState === 'loading' ? <div className="Instructions">Loading results…</div> :
+                    resultsState === 'error' ? null : <div className="ArmFinalResults" ref={contentToPrint}>
                         <div className='Instructions'>
                             <h1>Final Results of the Mechanical Arm Mission:</h1>
                             <h2>{getPlacement()}</h2>
