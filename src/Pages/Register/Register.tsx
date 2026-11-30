@@ -407,7 +407,7 @@ const Register = () => {
                 setSubmitting(false);
             }
         } catch (error) {
-            alert("Unable to submit form received the following error: " + (error as Error).message + " \n\nThe database or backend may be rebooting, please wait one minute and try again.");
+            alert("Could not confirm registration. It may have completed. Please contact the host before trying again to avoid creating a duplicate.");
             setSubmitting(false);
         }
     }

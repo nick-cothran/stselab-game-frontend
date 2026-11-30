@@ -1,6 +1,8 @@
 import './PlayScreen.scss';
 import { Solver, runDAP, runDS, runLP, runSimEntireHole } from '../../Utils/Simulation';
 import { useContext, useState } from 'react';
+import { Button } from 'antd';
+import { useRoundRecovery } from '../../Utils/RoundRecovery';
 import { postRequest } from '../../Utils/Api';
 import { UserContext } from '../../App';
 import PlayGolfBackground from '../../ReusableComponents/PlayGolfBackground';
@@ -8,7 +10,7 @@ import TournamentStage from './RoundScreens/TournamentStage';
 import ProfessionalOnly from './RoundScreens/ProfessionalOnly';
 import AmateurOnly from './RoundScreens/AmateurOnly';
 import EntireHole from './RoundScreens/EntireHole';
-import { RoundNames, saveObjectToStorage, scoreRound } from '../../Utils/Utils';
+import { RoundNames, scoreRound } from '../../Utils/Utils';
 import { UserContextType } from '../../Utils/Types';
 import FactoryBackground from '../../ReusableComponents/FactoryBackground';
 
@@ -17,24 +19,28 @@ const PlayScreen = (props: {round: number, setFinishedRound: (val: Array<Boolean
 
     // prevent players from clicking play round multiple times
     const [playingRound, setPlayingRound] = useState(false);
+    const [retryRequired, setRetryRequired] = useState(false);
     const [customPerformanceWeight, setCustomPerformanceWeight] = useState<number>(0.5);
 
     // pull playerId from Context
     const { playerId, sessionId, playerColor } = useContext(UserContext) as UserContextType;
 
-    const updateFinishedRounds = () => {
-        const copy = props.finishedRounds;
-        copy[props.round] = true;
-        // save to local and session storage too in case of refresh
-        saveObjectToStorage('finishedRound', {playerId, sessionId, data: copy});
-        props.setFinishedRound(copy);
-    }
+    const recovery = useRoundRecovery('golf', sessionId, playerId, props.round, props.finishedRounds, props.setFinishedRound);
+    const updateFinishedRounds = () => { recovery.complete(); recovery.clear(); };
 
     // Plays round with selected solver
     const playRound = async (architecture: string, reasoning: string, solver1: Solver, solver2?: Solver, solver3?: Solver) => {
 
         try {
             setPlayingRound(true);
+            const pendingPayload = recovery.pending();
+            if (pendingPayload) {
+                const response = await postRequest('player/roundResult', pendingPayload);
+                if (response.success) updateFinishedRounds();
+                else alert(response.conflict ? 'A different result was already saved for this round. Please contact the host.' : 'Error playing round, please try again');
+                setPlayingRound(false);
+                return;
+            }
             let score = { shots: 0, cost: 0 };
             if (architecture === 'h') {
                 score = await runSimEntireHole(solver1);
@@ -53,7 +59,7 @@ const PlayScreen = (props: {round: number, setFinishedRound: (val: Array<Boolean
             const pointsEarned = scoreRound(props.round, score.shots, score.cost, customPerformanceWeight);
 
             // save score to database and record that player has completed the round
-            const response = await postRequest('player/roundResult', JSON.stringify({
+            const payload = JSON.stringify({
                 playerId,
                 shots: score.shots,
                 cost: Math.floor(score.cost * 100),
@@ -65,16 +71,21 @@ const PlayScreen = (props: {round: number, setFinishedRound: (val: Array<Boolean
                 score: pointsEarned !== null ? Math.floor( pointsEarned * 100) : null,
                 customPerformanceWeight: customPerformanceWeight ? Math.floor(customPerformanceWeight * 100) : null,
                 reasoning
-            }));
+            });
+            recovery.remember(payload);
+            const response = await postRequest('player/roundResult', payload);
             if (response.success) {
                 updateFinishedRounds();
             } else {
-                alert("Error playing round, please try again");
+                if (response.conflict) alert('A different result was already saved for this round. Please contact the host.');
+                setRetryRequired(true);
                 console.error(response);
                 setPlayingRound(false);
             }
         } catch (error) {
             console.error("Error playing round: ", error)
+            if (recovery.pending()) setRetryRequired(true);
+            else alert('Could not prepare your result. Please try again.');
             setPlayingRound(false);
         }
     }
@@ -93,6 +104,13 @@ const PlayScreen = (props: {round: number, setFinishedRound: (val: Array<Boolean
     // Tenth: round 9 -> Play Tournament Stage 4 (custom reward function)
     // Eleventh: round 10 -> Show final Tournament Results
 
+    if (recovery.state !== 'ready') return <div className='Instructions'>
+        {recovery.state === 'checking' ? <p>Checking your saved result…</p> : <><p>{recovery.errorMessage}</p><Button onClick={recovery.retry}>Retry</Button></>}
+    </div>;
+    if (retryRequired) return <div className='Instructions'>
+        <p>We couldn’t confirm your result was saved. Retry your original submission to continue.</p>
+        <Button onClick={recovery.retry}>Retry submission</Button>
+    </div>;
     return (
         <div className='PlayScreen'>
             {

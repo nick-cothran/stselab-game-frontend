@@ -3,6 +3,7 @@ import { Button, Slider, Tooltip } from "antd";
 import FactoryBackground from '../../ReusableComponents/FactoryBackground';
 import { ArmSolver, armArchitectures, armSolverImages, runArmArchitectureSimulation } from '../../Utils/ArmSimulation';
 import { useContext, useState } from 'react';
+import { useRoundRecovery } from '../../Utils/RoundRecovery';
 import { RoundNames, getDisplayRound } from '../../Utils/Utils';
 import { UserContextType } from '../../Utils/Types';
 import { UserContext } from '../../App';
@@ -18,13 +19,10 @@ const ArmGameScreen = (props: {
 
     
     // Context to save user's slider choice for custom performance weight
-    const { playerId } = useContext(UserContext) as UserContextType;
+    const { playerId, sessionId } = useContext(UserContext) as UserContextType;
 
-    const updateFinishedRounds = () => {
-        const copy = props.finishedRounds;
-        copy[props.round] = true;
-        props.setFinishedRound(copy);
-    }
+    const recovery = useRoundRecovery('arm', sessionId, playerId, props.round, props.finishedRounds, props.setFinishedRound);
+    const updateFinishedRounds = () => { recovery.complete(); recovery.clear(); };
 
     const [showMissionBeginModal, setShowMissionBeginModal] = useState(props?.round === RoundNames.ArmGame1 ? true : false);
     const [selectedSolvers, setSelectedSolvers] = useState<ArmSolver[]>([]);
@@ -32,6 +30,7 @@ const ArmGameScreen = (props: {
     const [selectedComponent, setSelectedComponent] = useState<string>("");
     const [selectedArchitecture, setSelectedArchitecture] = useState<string>("");
     const [loading, setLoading] = useState(false);
+    const [retryRequired, setRetryRequired] = useState(false);
     const [customPerformance, setCustomPerformance] = useState<number>(0.5);
 
     const updateCustomPerformance = (value: number) => {
@@ -117,9 +116,11 @@ const ArmGameScreen = (props: {
         // get score for the round
         // save scored results to the backend 
         try {        
+            let payload = recovery.pending();
+            if (!payload) {
             const result = runArmArchitectureSimulation(playerId!, selectedArchitecture, props.round, selectedSolvers[0], selectedSolvers[1], selectedSolvers[2], selectedSolvers[3], customPerformance);
             // save score to database and record that player has completed the round
-            const response = await postRequest('player/armRoundResult', JSON.stringify({
+            payload = JSON.stringify({
                 playerId,
                 weight: result.weight, // TODO figure out if I am storing grams and dividing by 1000 when results come back or what
                 cost: result.cost,
@@ -130,20 +131,33 @@ const ArmGameScreen = (props: {
                 solverFour: selectedSolvers[3],
                 round: props.round,
                 score: result.score !== null ? Math.floor( result.score * 100) : null
-            }));
+            });
+            recovery.remember(payload);
+            }
+            const response = await postRequest('player/armRoundResult', payload);
             if (response.success) {
                 updateFinishedRounds();
             } else {
-                alert("Error playing round, please try again");
+                if (response.conflict) alert('A different result was already saved for this round. Please contact the host.');
+                setRetryRequired(true);
                 console.error(response);
                 setLoading(false);
             }
         } catch (error) {
             console.error("Error playing round: ", error)
+            if (recovery.pending()) setRetryRequired(true);
+            else alert('Could not prepare your result. Please try again.');
             setLoading(false);
         }
     }
 
+    if (recovery.state !== 'ready') return <div className='Instructions'>
+        {recovery.state === 'checking' ? <p>Checking your saved result…</p> : <><p>{recovery.errorMessage}</p><Button onClick={recovery.retry}>Retry</Button></>}
+    </div>;
+    if (retryRequired) return <div className='Instructions'>
+        <p>We couldn’t confirm your result was saved. Retry your original submission to continue.</p>
+        <Button onClick={recovery.retry}>Retry submission</Button>
+    </div>;
     return (
         <div className="ArmGameScreen">
             <FactoryBackground />

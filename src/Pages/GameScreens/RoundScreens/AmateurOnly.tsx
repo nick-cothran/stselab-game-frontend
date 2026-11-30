@@ -257,7 +257,7 @@ const AmateurOnly = (props: { round: Number }) => {
                 <VerificationModal
                     title="Continue to the Next Round?"
                     message="This will advance all players to the next round. You will not be able to return to this round."
-                    confirm={() => advanceSession(sessionId, setHostClickedButton)}
+                    confirm={() => advanceSession(sessionId, Number(props.round), setHostClickedButton)}
                     cancel={() => setShowModal(false)}
                 />
             }
