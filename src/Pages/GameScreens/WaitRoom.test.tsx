@@ -73,13 +73,13 @@ test.each([true, false])('shows progress only for assigned players (isHost=%s)',
         { id: 'exempt', name: 'Lee', color: 'blue', requiresOnboarding: false, completedOnboarding: true },
     ];
     await receiveRoster(roster);
-    expect(screen.getByRole('heading', { name: '1 of 2 required players finished onboarding; 1 player is still pending' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '1 of 2 required players finished onboarding' })).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /Ada/ })).getByText('Finished')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /Rae/ })).getByText('Pending')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /Lee/ })).getByText('Not assigned')).toBeInTheDocument();
 
     await receiveRoster(roster.map(row => ({ ...row, completedOnboarding: true })));
-    expect(screen.getByRole('heading', { name: '2 of 2 required players finished onboarding; 0 players are still pending' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '2 of 2 required players finished onboarding' })).toBeInTheDocument();
 });
 
 test('shows when the roster has no assigned players', async () => {

@@ -154,8 +154,7 @@ const WaitRoom = (props: {
         } else if (requiredPlayers.length === 0) {
             onboardingSummary = 'No players assigned to onboarding';
         } else {
-            const pendingCount = requiredPlayers.length - finishedCount;
-            onboardingSummary = `${finishedCount} of ${requiredPlayers.length} required players finished onboarding; ${pendingCount} ${pendingCount === 1 ? 'player is' : 'players are'} still pending`;
+            onboardingSummary = `${finishedCount} of ${requiredPlayers.length} required players finished onboarding`;
         }
     }
 
