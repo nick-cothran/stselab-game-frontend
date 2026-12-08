@@ -20,6 +20,7 @@ import {
 } from 'chart.js';
 import { postRequest } from "../../Utils/Api";
 import DiceSelectGame from "../DiceSelectGame/DiceSelectGame";
+import { hasFinishedOffboarding } from '../DiceSelectGame/offboardingStorage';
 
 
 const ArmFinalResults = () => {
@@ -33,16 +34,12 @@ const ArmFinalResults = () => {
     const [leaveTo, setLeaveTo] = useState('/');
     const navigate = useNavigate();
 
-    // make user play dice offboarding game before they can view the final results
-    const [finishedDiceGame, setFinishedDiceGame] = useState(false);
+    const { isHost, playerId, sessionId } = useContext(UserContext) as UserContextType;
+    const [finishedDiceGame, setFinishedDiceGame] = useState(() => hasFinishedOffboarding('arm', sessionId, playerId));
 
     const leavePage = () => {
         navigate(leaveTo);
     }
-
-    const { isHost, playerId, sessionId } = useContext(UserContext) as UserContextType;
-
-    // TODO add useEffect to check if player has already done offboarding for the dice game
 
     // call "session/end" endpoint to end the session since the final results page has been reached,
     // this will allow players to stop querying the server and store the time that the session ended.
@@ -354,7 +351,7 @@ const ArmFinalResults = () => {
             </div>}
             {
                 !finishedDiceGame ?
-                    <DiceSelectGame isOnboarding={false} finished={() => setFinishedDiceGame(true)} />
+                    <DiceSelectGame isOnboarding={false} stage='arm' finished={() => setFinishedDiceGame(true)} />
                     :
                     resultsState === 'loading' ? <div className="Instructions">Loading results…</div> :
                     resultsState === 'error' ? null : <div className="ArmFinalResults" ref={contentToPrint}>

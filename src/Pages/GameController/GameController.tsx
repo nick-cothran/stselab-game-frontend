@@ -83,7 +83,7 @@ const GameController = () => {
                         const onboardingData = getObjectFromStorage('diceGameFinished');
                         if (onboardingData) {
                             if (onboardingData.sessionId === storedPlayerInformation.sessionId 
-                                && onboardingData.playerId === storedPlayerInformation.playerId) {
+                                && onboardingData.playerId === storedPlayerInformation.playerId && onboardingData.onboarding === true) {
                                 setCompletedOnboarding(true);
                             }
                         }

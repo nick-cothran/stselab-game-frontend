@@ -1,7 +1,7 @@
 import { Button, Table } from 'antd';
 import './SessionResults.scss';
 import { useNavigate } from 'react-router-dom';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { UserContext } from '../../App';
 import GolfBall from '../../ReusableComponents/GolfBall';
 import {
@@ -17,10 +17,11 @@ import { Scatter } from 'react-chartjs-2';
 import { DisplayScore, FinalResult, Score, UserContextType } from '../../Utils/Types';
 import { useReactToPrint } from 'react-to-print';
 import { FullScreenConfetti } from '../../ReusableComponents/Confetti';
-import { RoundNames, clearObjectFromStorage, getObjectFromStorage } from '../../Utils/Utils';
+import { RoundNames, clearObjectFromStorage } from '../../Utils/Utils';
 import VerificationModal from '../../ReusableComponents/VerificationModal';
 // import { advanceSession } from '../../Utils/Api';
 import DiceSelectGame from '../DiceSelectGame/DiceSelectGame';
+import { hasFinishedOffboarding } from '../DiceSelectGame/offboardingStorage';
 import { advanceSession, postRequest } from '../../Utils/Api';
 
 // SessionResults
@@ -32,18 +33,7 @@ const SessionResults = (props: {
 
     const { playerId, sessionId, setPlayerColor, setPlayerId, setSessionId, isHost } = useContext(UserContext) as UserContextType;
 
-    // make user play dice onboarding game before they can join the session
-    const [finishedDiceGame, setFinishedDiceGame] = useState(false);
-
-    // if user refreshes page, check if they have already played the dice game for THIS session
-    useEffect(() => {
-        const diceGameFinished = getObjectFromStorage('diceGameFinished');
-        if (diceGameFinished) {
-            if (diceGameFinished.sessionId === sessionId && diceGameFinished.playerId === playerId && !diceGameFinished.onboarding) {
-                setFinishedDiceGame(true);
-            }
-        }
-    }, [playerId, sessionId])
+    const [finishedDiceGame, setFinishedDiceGame] = useState(() => hasFinishedOffboarding('golf', sessionId, playerId));
 
     const [showVerificationModal, setShowVerificationModal] = useState(false);
     const [hostClickedButton, setHostClickedButton] = useState<Boolean>(false) 
@@ -362,7 +352,7 @@ const SessionResults = (props: {
         <>
             {
                 !finishedDiceGame ?
-                    <DiceSelectGame isOnboarding={false} finished={() => setFinishedDiceGame(true)} />
+                    <DiceSelectGame isOnboarding={false} stage='golf' finished={() => setFinishedDiceGame(true)} />
                     :
                     <div className='SessionResults' ref={contentToPrint}>
                         {

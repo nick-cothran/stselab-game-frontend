@@ -9,6 +9,7 @@ export interface PlayerBrief {
     name: string;
     color: string;
     sessionId?: number;
+    requiresOnboarding?: boolean;
     completedOnboarding?: boolean;
 }
 

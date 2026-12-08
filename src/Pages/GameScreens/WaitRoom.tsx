@@ -11,6 +11,7 @@ import { PlayerBrief, UserContextType } from '../../Utils/Types';
 import { CopyOutlined } from '@ant-design/icons';
 import DiceSelectGame from '../DiceSelectGame/DiceSelectGame';
 import { RoundNames, clearObjectFromStorage, getObjectFromStorage, saveObjectToStorage } from '../../Utils/Utils';
+import { shouldPlayDiceGame } from '../../Utils/diceAssignment';
 
 // Shows all players in a given session. If the user is the host they can remove players or begin the session.
 // other wise players have to wait or leave the session. Also show Hosts the session join code (and maybe link) so they
@@ -30,41 +31,28 @@ const WaitRoom = (props: {
     useEffect(() => {
         // Determine if this player needs to play the dice game
         // Only half the players need to play, based on player ID
-        const shouldPlayDiceGame = () => {
-            // Fetch from local storage essentialPlayerInformation.shouldPlayDiceGame
-            const essentialPlayerInformation = getObjectFromStorage('essentialPlayerInformation');
-            if (!essentialPlayerInformation) return false;
-            return essentialPlayerInformation.shouldPlayDiceGame;
-        };
-
-
-        // FIRST: Pull from local storage to see if the user has played the dice game
+        if (!sessionId || !playerId) return;
+        const essentialPlayerInformation = getObjectFromStorage('essentialPlayerInformation');
+        const assignment = essentialPlayerInformation?.sessionId === sessionId && essentialPlayerInformation?.playerId === playerId
+            ? essentialPlayerInformation.shouldPlayDiceGame
+            : undefined;
+        const assigned = typeof assignment === 'boolean' ? assignment : shouldPlayDiceGame(playerId);
         const diceGameFinished = getObjectFromStorage('diceGameFinished');
-        if (diceGameFinished) { 
-            // IF They have check if it was for THIS session specifically
-            if (diceGameFinished.sessionId === sessionId && diceGameFinished.playerId === playerId && diceGameFinished.onboarding) {
-                // IF it was, "onboarding" is complete, so we can call the callback and set the state
-                console.log("Determined that they have played the dice game");
-                props.onboardingCompleted();
-                setFinishedDiceGame(true);
-            }
-        } else if (shouldPlayDiceGame()) {
-            // IF they have not played the dice game, and they should play it DETERMINED BY HASH, set the state to false
-            console.log("Determined that they should play the dice game");
+        if (diceGameFinished?.sessionId === sessionId && diceGameFinished?.playerId === playerId && diceGameFinished?.onboarding === true) {
+            props.onboardingCompleted();
+            setFinishedDiceGame(true);
+        } else if (assigned) {
             setFinishedDiceGame(false);
         } else {
-            // IF they have not played the dice game, and they should NOT play it, save the fact that they have played it for future references
-            // and set the state to true
-            console.log("Determined that they should not play the dice game, saving to local storage");
             saveObjectToStorage('diceGameFinished', { sessionId, playerId, onboarding: true });
             setFinishedDiceGame(true);
+            props.onboardingCompleted();
         }
     }, [sessionId, playerId, props])
 
     // Ensure host doesn't click button multiple times
     const [beginningTournament, setBeginningTournament] = useState<Boolean>(false);
-    const [players, setPlayers] = useState<Array<PlayerBrief> | []>([]);
-    const [completedOnboarding, setCompletedOnboarding] = useState<Array<string> | []>([]);
+    const [players, setPlayers] = useState<PlayerBrief[]>([]);
 
     const navigate = useNavigate();
 
@@ -79,7 +67,6 @@ const WaitRoom = (props: {
                 const response = await postRequest('session/players', JSON.stringify({ sessionId }), signal);
                 if (response.success) {
                     setPlayers(response.players);
-                    setCompletedOnboarding(response.completedOnboarding);
                 } else {
                     console.error("Error pulling players in session in wait room: ", response);
                 }
@@ -140,10 +127,9 @@ const WaitRoom = (props: {
             render: (color: string) => <GolfBall color={color} ></GolfBall>
         },
         {
-            title: 'Onboarded?',
-            dataIndex: 'onboarded',
-            key: 'onboarded',
-            render: (onboarded: boolean) => onboarded ? 'Yes' : 'No'
+            title: 'Onboarding',
+            dataIndex: 'onboardingStatus',
+            key: 'onboardingStatus',
         },
     ];
 
@@ -153,9 +139,25 @@ const WaitRoom = (props: {
             number: index + 1,
             name: player.name,
             color: player.color,
-            onboarded: player.completedOnboarding
+            onboardingStatus: player.requiresOnboarding === true
+                ? (player.completedOnboarding ? 'Finished' : 'Pending')
+                : player.requiresOnboarding === false ? 'Not assigned' : 'Unknown',
         }
-    ))
+    ));
+
+    const requiredPlayers = players.filter(player => player.requiresOnboarding === true);
+    const finishedCount = requiredPlayers.filter(player => player.completedOnboarding === true).length;
+    let onboardingSummary = 'Loading onboarding status…';
+    if (players.length > 0) {
+        if (players.some(player => player.requiresOnboarding === undefined)) {
+            onboardingSummary = 'Onboarding status unavailable';
+        } else if (requiredPlayers.length === 0) {
+            onboardingSummary = 'No players assigned to onboarding';
+        } else {
+            const pendingCount = requiredPlayers.length - finishedCount;
+            onboardingSummary = `${finishedCount} of ${requiredPlayers.length} required players finished onboarding; ${pendingCount} ${pendingCount === 1 ? 'player is' : 'players are'} still pending`;
+        }
+    }
 
     const [messageApi, contextHolder] = message.useMessage();
 
@@ -207,15 +209,7 @@ const WaitRoom = (props: {
                                     </p>
 
                                     <h2> Players in the Tournament: {players && players.length > 0 ? players.length : "..."} </h2>
-                                    <h2>
-                                        {
-                                            // Show how many players have completed onboarding:
-                                            completedOnboarding.length === players.length ?
-                                            "All players have completed onboarding" 
-                                            :
-                                            `${completedOnboarding.length} players have completed onboarding`
-                                        }
-                                    </h2>
+                                    <h2>{onboardingSummary}</h2>
                                     <Button
                                         disabled={!!beginningTournament || players.length < 1}
                                         onClick={() => setShowBeginModal(true)}
@@ -265,15 +259,7 @@ const WaitRoom = (props: {
                                         Share the join code or join link to help other players join the tournament.
                                     </p>
                                     <h2> Players in the Tournament: {players && players.length > 0 ? players.length : "..."} </h2>
-                                    <h2>
-                                        {
-                                            // Show how many players have completed onboarding:
-                                            completedOnboarding.length === players.length ?
-                                            "All players have completed onboarding" 
-                                            :
-                                            `${completedOnboarding.length} players have completed onboarding`
-                                        }
-                                    </h2>
+                                    <h2>{onboardingSummary}</h2>
                                     <Button
                                         onClick={() => {
                                             setPlayerIdToRemove(playerId ? playerId : '');
